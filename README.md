@@ -75,6 +75,11 @@ docker build -t xsstrange .
 The application should now be running at:
 - Web Interface: http://127.0.0.1:80
 
+Notes:
+- This is an intentionally vulnerable lab. The port is published on localhost only, do not expose it to untrusted networks.
+- `cases/`, `templates/` and `src/` are mounted read-only, so new cases show up without a rebuild. Changes to `app.py` need `docker-compose up -d --build`.
+- Flask debug mode is off by default. Set `FLASK_DEBUG=1` only for local development, it enables the interactive debugger.
+
 ### 5. Stop the Application
 When you want to stop the application, run:
 ```bash

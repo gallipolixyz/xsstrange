@@ -67,15 +67,16 @@ RUN /opt/venv/bin/python --version && \
 WORKDIR /app
 
 # Copy only necessary application files
-COPY --chown=appuser:appuser app.py .
-COPY --chown=appuser:appuser utils/ ./utils/
-COPY --chown=appuser:appuser templates/ ./templates/
-COPY --chown=appuser:appuser cases/ ./cases/
-COPY --chown=appuser:appuser src/ ./src/
+COPY app.py .
+COPY utils/ ./utils/
+COPY templates/ ./templates/
+COPY cases/ ./cases/
+COPY src/ ./src/
 
-# Create necessary directories and set permissions
+# Application files stay owned by root, so appuser can only write to logs
 RUN mkdir -p /app/logs && \
-    chown -R appuser:appuser /app
+    chmod -R a+rX /app && \
+    chown appuser:appuser /app/logs
 
 # Switch to non-root user
 USER appuser

@@ -22,30 +22,29 @@ logging.basicConfig(
 )
 
 
+# This prelude must stay constant. Request data is passed through the environment
+# and never concatenated into PHP source, where it would be evaluated as code.
+PHP_PRELUDE = """<?php
+$_GET = json_decode(getenv('XSSTRANGE_PARAMS'), true) ?? [];
+$_SERVER['QUERY_STRING'] = getenv('QUERY_STRING');
+$_SERVER['REQUEST_METHOD'] = getenv('REQUEST_METHOD');
+?>
+"""
+
+
 def execute_php_case(php_code, request_data=None):
     try:
-        env = os.environ.copy()
-        env['REQUEST_METHOD'] = request_data.get('method', 'GET') if request_data else 'GET'
-        
-        if request_data and 'params' in request_data:
-            query_string = '&'.join([f"{k}={v}" for k, v in request_data['params'].items()])
-            env['QUERY_STRING'] = query_string
-            
-            php_input = f"<?php\n"
-            for key, value in request_data['params'].items():
-                safe_key = json.dumps(str(key))[1:-1]
-                safe_value = json.dumps(str(value))[1:-1]
-                php_input += f"$_GET[{json.dumps(key)}] = {json.dumps(str(value))};\n"
-            
-            php_input += f"$_SERVER['QUERY_STRING'] = {json.dumps(query_string)};\n"
-            php_input += f"$_SERVER['REQUEST_METHOD'] = {json.dumps(request_data.get('method', 'GET'))};\n"
-            php_input += f"?>\n"
-            
-            php_input += php_code
-        
+        request_data = request_data or {}
+        env = {
+            'PATH': os.environ.get('PATH', ''),
+            'REQUEST_METHOD': request_data.get('method', 'GET'),
+            'QUERY_STRING': request_data.get('query_string', ''),
+            'XSSTRANGE_PARAMS': json.dumps(request_data.get('params', {})),
+        }
+
         php_cmd = [
             'php', 
-            '-d', 'disable_functions=exec,passthru,shell_exec,system,proc_open,popen,curl_exec,curl_multi_exec,parse_ini_file,show_source', 
+            '-d', 'disable_functions=exec,passthru,shell_exec,system,proc_open,popen,pcntl_exec,mail,putenv,dl,curl_exec,curl_multi_exec,parse_ini_file,show_source', 
             '-d', 'allow_url_fopen=Off',
             '-d', 'allow_url_include=Off',
             '-d', 'open_basedir=' + cases_dir,
@@ -53,26 +52,15 @@ def execute_php_case(php_code, request_data=None):
             '-d', 'memory_limit=64M'
         ]
         
-        if request_data and 'params' in request_data:
-            result = subprocess.run(
-                php_cmd,
-                input=php_input,
-                env=env,
-                capture_output=True,
-                text=True,
-                timeout=10,
-                cwd=cases_dir
-            )
-        else:
-            result = subprocess.run(
-                php_cmd,
-                input=php_code,
-                env=env,
-                capture_output=True,
-                text=True,
-                timeout=10,
-                cwd=cases_dir
-            )
+        result = subprocess.run(
+            php_cmd,
+            input=PHP_PRELUDE + php_code,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=10,
+            cwd=cases_dir
+        )
         
         logging.info(f"PHP execution result - returncode: {result.returncode}")
         logging.info(f"PHP stdout: {result.stdout[:200]}...")
@@ -223,6 +211,7 @@ def case(case_category, sub_category):
                 
                 request_data = {
                     'method': request.method,
+                    'query_string': request.query_string.decode('utf-8', 'replace'),
                     'params': dict(request.args) if request.args else {}
                 }
                 
@@ -248,5 +237,5 @@ def case(case_category, sub_category):
 
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000, debug=True)
+    app.run(host="0.0.0.0", port=5000, debug=os.environ.get("FLASK_DEBUG") == "1")
 
