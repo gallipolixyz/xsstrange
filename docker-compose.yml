@@ -5,9 +5,11 @@ services:
     build: .
     container_name: xsstrange-app
     ports:
-      - "80:5000"
+      - "127.0.0.1:80:5000"
     volumes:
-      - .:/app
+      - ./cases:/app/cases:ro
+      - ./templates:/app/templates:ro
+      - ./src:/app/src:ro
     networks:
       - app-network
     restart: unless-stopped
